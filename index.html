@@ -1,0 +1,325 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Web Hero: Boss Wars</title><style>body{margin:0;background:#080b15;color:white;font-family:system-ui;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;overflow:hidden}canvas{width:min(100vw,1000px);height:auto;max-height:72vh;touch-action:none;image-rendering:pixelated}.controls{width:min(100vw,1000px);display:flex;justify-content:space-between;gap:10px;padding:8px;box-sizing:border-box;touch-action:none}.pad,.attacks{display:grid;gap:7px}.pad{grid-template-columns:repeat(3,58px);grid-template-rows:repeat(2,58px)}.attacks{grid-template-columns:repeat(2,70px);grid-template-rows:repeat(2,58px)}button{border:2px solid #ffffff55;border-radius:14px;background:#18243b;color:#fff;font-weight:800;font-size:13px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}button:active,.active{transform:scale(.94);background:#b92d45}.jump{grid-column:2}.left{grid-column:1;grid-row:2}.right{grid-column:3;grid-row:2}.atk1{background:#8b2635}.atk2{background:#244c82}.atk3{background:#673b9d}.atk4{background:#257a74}@media(min-width:900px){.controls{position:fixed;bottom:10px;left:50%;transform:translateX(-50%);pointer-events:none}.controls button{pointer-events:auto;opacity:.88}}</style></head><body><canvas id="c" width="1000" height="600"></canvas>
+<div class="controls">
+ <div class="pad"><button class="jump" data-key="w">JUMP</button><button class="left" data-key="a">◀</button><button class="right" data-key="d">▶</button></div>
+ <div class="attacks"><button class="atk1" data-key="j">1<br>PUNCH</button><button class="atk2" data-key="k">2<br>WEB</button><button class="atk3" data-key="l">3<br>WEB STORM</button><button class="atk4" data-key="i">4<br>STUN</button></div>
+</div><script>
+const c=document.getElementById('c'),x=c.getContext('2d'),K={},prev={};
+onkeydown=e=>K[e.key.toLowerCase()]=1;
+onkeyup=e=>K[e.key.toLowerCase()]=0;
+
+// Mobile touch controls
+document.querySelectorAll('[data-key]').forEach(b=>{
+  const k=b.dataset.key;
+  const down=e=>{e.preventDefault();K[k]=1;b.classList.add('active')};
+  const up=e=>{e.preventDefault();K[k]=0;b.classList.remove('active')};
+  b.addEventListener('pointerdown',down);
+  b.addEventListener('pointerup',up);
+  b.addEventListener('pointercancel',up);
+  b.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')up(e)});
+});
+
+let chapter=0,hero,boss,enemies,msg,timer,webs=[],waves=[],swing=false,swingTime=0,anim=0,bossSkillTimer=0,projectiles=[],shockwaves=[];
+
+const chapters=[
+ {name:'CHAPTER 1: CITY UNDER ATTACK',place:'NIGHT CITY',boss:'THE RHINO',hp:100,ehp:3,n:5,bhp:80,bspd:1.1},
+ {name:'CHAPTER 2: BURNING METROPOLIS',place:'DANGER CITY',boss:'THE ELECTRIC HUNTER',hp:100,ehp:4,n:7,bhp:120,bspd:1.35},
+ {name:'CHAPTER 3: PLANET WARZONE',place:'ALIEN WARZONE',boss:'THE WARLORD',hp:100,ehp:5,n:9,bhp:180,bspd:1.6}
+];
+
+function start(){
+  let s=chapters[chapter];
+  hero={x:110,y:488,vx:0,vy:0,hp:s.hp,face:1,cd:[0,0,0,0],stun:0};
+  enemies=Array.from({length:s.n},(_,i)=>({x:380+i*70,y:492,hp:s.ehp,stun:0}));
+  boss={x:820,y:455,hp:s.bhp,max:s.bhp,stun:0,alive:true};
+  webs=[];
+  waves=[];
+  projectiles=[];
+  shockwaves=[];
+  msg=s.name;
+  timer=180;
+  bossSkillTimer=0;
+}
+start();
+
+function near(o,d=75){return Math.abs(o.x-hero.x)<d&&o.hp>0}
+
+function attack(n){
+  if(hero.cd[n]>0)return; 
+  hero.cd[n]=[18,22,70,45][n];
+  if(n===0){
+    for(const e of enemies)if(near(e))e.hp-=2;
+    if(near(boss,90))boss.hp-=3;
+    msg='PUNCH!';
+  }
+  if(n===1){
+    webs.push({x:hero.x+20*hero.face,y:500,v:12*hero.face,d:2,stun:0});
+    msg='WEB SHOT!';
+  }
+  if(n===2){
+    for(let i=0;i<12;i++)waves.push({x:hero.x,y:500,v:(i-5.5)*2,d:2});
+    msg='MASSIVE WEB STORM!';
+  }
+  if(n===3){
+    webs.push({x:hero.x+20*hero.face,y:500,v:9*hero.face,d:1,stun:120});
+    msg='WEB STUN!';
+  }
+}
+
+function bossSkill(){
+  if(!boss||!boss.alive)return;
+  let type=chapter;
+  if(type===0){
+    boss.vx=(hero.x<boss.x?-7:7);
+    boss.skill='CHARGE';
+  }else if(type===1){
+    boss.skill='LIGHTNING';
+    for(let n=0;n<3;n++)projectiles.push({x:boss.x,y:boss.y+20,vx:(hero.x<boss.x?-5:5),life:110,type:'electric'});
+  }else{
+    boss.skill='WARZONE BLAST';
+    shockwaves.push({x:boss.x,r:20,max:260,life:80});
+  }
+}
+
+function update(){
+  if(timer>0)timer--;
+  let l=K.a||K.arrowleft,r=K.d||K.arrowright;
+  hero.vx+=(r-l)*.7;
+  hero.vx*=.84;
+  if(l)hero.face=-1;
+  if(r)hero.face=1;
+  if((K.w||K[' '])&&hero.y>=488)hero.vy=-11;
+  hero.vy+=.55;
+  hero.x=Math.max(10,Math.min(956,hero.x+hero.vx));
+  hero.y+=hero.vy;
+  if(hero.y>488){hero.y=488;hero.vy=0}
+  
+  if(K.j&&!prev.j)attack(0);
+  if(K.k&&!prev.k)attack(1);
+  if(K.l&&!prev.l)attack(2);
+  if(K.i&&!prev.i)attack(3);
+  
+  hero.cd=hero.cd.map(v=>Math.max(0,v-1));
+  
+  for(const p of [...webs,...waves]){
+    p.x+=p.v;
+    for(const e of enemies)if(e.hp>0&&Math.abs(p.x-e.x)<28){e.hp-=p.d;e.stun=Math.max(e.stun||0,p.stun||0);p.dead=1}
+    if(boss.alive&&Math.abs(p.x-boss.x)<45){boss.hp-=p.d;boss.stun=Math.max(boss.stun,p.stun||0);p.dead=1}
+  }
+  webs=webs.filter(p=>!p.dead&&p.x>-30&&p.x<1030);
+  waves=waves.filter(p=>!p.dead&&p.x>-30&&p.x<1030);
+  
+  for(const e of enemies){
+    if(e.hp<=0)continue;
+    if(e.stun>0)e.stun--;
+    else e.x+=Math.sign(hero.x-e.x)*.8;
+    if(near(e)&&Math.abs(hero.vy)<2)hero.hp-=.18;
+  }
+  
+  if(enemies.every(e=>e.hp<=0)&&timer<=0&&boss.alive){
+    msg='BOSS ARRIVES: '+chapters[chapter].boss+'!';
+    boss.x=760;
+  }
+  
+  if(enemies.every(e=>e.hp<=0)&&timer<=0&&boss.alive){
+    if(boss.stun>0)boss.stun--;
+    else boss.x+=Math.sign(hero.x-boss.x)*chapters[chapter].bspd;
+    if(Math.abs(boss.x-hero.x)<65)hero.hp-=.55;
+  }
+  
+  if(boss.hp<=0&&boss.alive){boss.alive=false;msg='BOSS DEFEATED!';timer=120}
+  if(!boss.alive&&timer<=0){
+    if(chapter<2){chapter++;start()}
+    else{msg='THE MULTIVERSE IS SAVED!';timer=-1}
+  }
+  
+  if(hero.hp<=0)start();
+  
+  anim++;
+  if(swing&&hero&&swingTime>0){
+    swingTime--;
+    if(hero.y<488){
+      hero.vx+=hero.face*0.45;
+      hero.vy-=0.12;
+      hero.x+=hero.face*1.8;
+    }else if(swingTime<42){
+      hero.vy=-9;
+    }
+    if(swingTime<=0)swing=false;
+  }
+  
+  bossSkillTimer++;
+  if(bossSkillTimer>240){bossSkillTimer=0;bossSkill()}
+  
+  projectiles=projectiles.filter(q=>{
+    q.x+=q.vx;q.life--;
+    if(Math.abs(q.x-hero.x)<25&&Math.abs(q.y-hero.y)<55)hero.hp-=.6;
+    return q.life>0
+  });
+  
+  shockwaves=shockwaves.filter(q=>{
+    q.r+=3;q.life--;
+    if(Math.abs(hero.x-q.x)<q.r&&Math.abs(hero.x-q.x)>q.r-20)hero.hp-=.35;
+    return q.life>0
+  });
+  
+  for(const k in K)prev[k]=K[k];
+}
+
+function heroDraw(h,y,label){
+  x.fillStyle='#c42f43';
+  x.fillRect(h,y,34,52);
+  x.fillStyle='#16202d';
+  x.fillRect(h+3,y+4,28,17);
+  x.fillStyle='white';
+  x.fillRect(h+7,y+10,7,5);
+  x.fillRect(h+20,y+10,7,5);
+  x.fillStyle='white';
+  x.font='14px system-ui';
+  x.fillText(label,h-10,y+70);
+}
+
+function draw(){
+  let s=chapters[chapter],g=x.createLinearGradient(0,0,0,600);
+  if(chapter===2){g.addColorStop(0,'#34213f');g.addColorStop(1,'#8b3828')}
+  else{g.addColorStop(0,chapter?'#5b241e':'#101c48');g.addColorStop(1,'#6d213f')}
+  x.fillStyle=g;
+  x.fillRect(0,0,1000,600);
+  
+  if(chapter<2){
+    for(let i=0;i<13;i++){
+      let h=100+(i*47)%260;
+      x.fillStyle='#141a28';
+      x.fillRect(i*78,540-h,72,h);
+    }
+  }else{
+    for(let i=0;i<35;i++){
+      x.fillStyle='#4a312a';
+      x.fillRect((i*83)%1000,540-(i%4)*12,70,20);
+    }
+  }
+  x.fillStyle='#252b37';
+  x.fillRect(0,540,1000,60);
+  
+  for(const e of enemies)if(e.hp>0){
+    x.fillStyle=e.stun>0?'#6ec7ff':'#9c3f3f';
+    x.fillRect(e.x,e.y,38,48);
+  }
+  
+  if(enemies.every(e=>e.hp<=0)&&timer<=0&&boss.alive){
+    x.fillStyle=boss.stun>0?'#9bd8ff':'#6b2525';
+    x.fillRect(boss.x,boss.y,72,85);
+    x.fillStyle='white';
+    x.font='bold 18px system-ui';
+    x.fillText(s.boss,boss.x-15,boss.y-12);
+    x.fillStyle='#300';
+    x.fillRect(650,25,300,18);
+    x.fillStyle='#e33';
+    x.fillRect(650,25,300*Math.max(0,boss.hp)/boss.max,18);
+    x.fillStyle='white';
+    x.fillText('BOSS HP',650,18);
+  }
+  
+  for(const p of [...webs,...waves]){
+    x.strokeStyle='#dcecff';
+    x.lineWidth=3;
+    x.beginPath();
+    x.moveTo(p.x,p.y-12);
+    x.lineTo(p.x-p.v*2,p.y+5);
+    x.stroke();
+  }
+  
+  // Spider-Man animation: swinging web line and moving limbs
+  if(hero){
+    x.save();
+    x.strokeStyle='white';
+    x.lineWidth=3;
+    if(swing||swingTime>0){
+      x.beginPath();
+      x.moveTo(hero.x+17,hero.y+10);
+      x.lineTo(hero.x+17+hero.face*80,Math.max(20,hero.y-110));
+      x.stroke();
+    }
+    // Animated limbs
+    let a=Math.sin(anim*.35)*8;
+    x.strokeStyle='#c42f43';
+    x.lineWidth=6;
+    x.beginPath();
+    x.moveTo(hero.x+10,hero.y+30);
+    x.lineTo(hero.x-4,hero.y+42+a);
+    x.moveTo(hero.x+25,hero.y+30);
+    x.lineTo(hero.x+40,hero.y+42-a);
+    x.moveTo(hero.x+12,hero.y+52);
+    x.lineTo(hero.x+4,hero.y+68-a);
+    x.moveTo(hero.x+23,hero.y+52);
+    x.lineTo(hero.x+32,hero.y+68+a);
+    x.stroke();
+    x.restore();
+  }
+  
+  x.save();
+  for(const q of projectiles){
+    x.fillStyle='#7fd7ff';
+    x.beginPath();
+    x.arc(q.x,q.y,7,0,Math.PI*2);
+    x.fill();
+  }
+  for(const q of shockwaves){
+    x.strokeStyle='#ffcc66';
+    x.lineWidth=5;
+    x.beginPath();
+    x.arc(q.x,520,q.r,0,Math.PI*2);
+    x.stroke();
+  }
+  x.restore();
+  
+  if(boss.alive&&boss.skill){
+    x.fillStyle='white';
+    x.font='bold 18px system-ui';
+    x.fillText('BOSS SKILL: '+boss.skill,650,80);
+  }
+  
+  heroDraw(hero.x,hero.y,'TOBEY');
+  x.fillStyle='rgba(0,0,0,.65)';
+  x.fillRect(15,15,600,92);
+  x.fillStyle='white';
+  x.font='bold 22px system-ui';
+  x.fillText(msg,28,47);
+  x.font='16px system-ui';
+  x.fillText(s.place+' • HP: '+Math.ceil(hero.hp),28,75);
+  x.fillText('KEYBOARD: A/D Move • W Jump • J/K/L/I Attacks • SPACE Swing',470,575);
+  
+  if(timer<0){
+    x.fillStyle='rgba(0,0,0,.78)';
+    x.fillRect(0,0,1000,600);
+    x.fillStyle='white';
+    x.textAlign='center';
+    x.font='bold 42px system-ui';
+    x.fillText('THE MULTIVERSE IS SAVED!',500,250);
+    x.font='22px system-ui';
+    x.fillText('Tobey defeats the final Warlord and saves every universe!',500,300);
+    x.textAlign='left';
+  }
+}
+
+// Add SWING control
+const controls=document.querySelector('.controls');
+if(controls){
+  const b=document.createElement('button');
+  b.id='swingBtn';
+  b.textContent='SWING (SPACE)';
+  b.style.minWidth='70px';
+  document.querySelector('.attacks')?.appendChild(b);
+  const down=e=>{e.preventDefault();swing=true;swingTime=45;b.classList.add('active')};
+  const up=e=>{swing=false;b.classList.remove('active')};
+  b.addEventListener('pointerdown',down);
+  b.addEventListener('pointerup',up);
+  b.addEventListener('pointercancel',up);
+}
+
+// Space bar for swing
+K[' ']=0;
+document.addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();swing=true;swingTime=45}});
+document.addEventListener('keyup',e=>{if(e.code==='Space')swing=false});
+
+(function loop(){update();draw();requestAnimationFrame(loop)})();
+</script></body></html>
