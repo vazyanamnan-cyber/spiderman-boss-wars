@@ -1,7 +1,8 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Web Hero: Boss Wars</title><style>body{margin:0;background:#080b15;color:white;font-family:system-ui;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;overflow:hidden}canvas{width:min(100vw,1000px);height:auto;max-height:72vh;touch-action:none;image-rendering:pixelated}.controls{width:min(100vw,1000px);display:flex;justify-content:space-between;gap:10px;padding:8px;box-sizing:border-box;touch-action:none}.pad,.attacks{display:grid;gap:7px}.pad{grid-template-columns:repeat(3,58px);grid-template-rows:repeat(2,58px)}.attacks{grid-template-columns:repeat(2,70px);grid-template-rows:repeat(2,58px)}button{border:2px solid #ffffff55;border-radius:14px;background:#18243b;color:#fff;font-weight:800;font-size:13px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}button:active,.active{transform:scale(.94);background:#b92d45}.jump{grid-column:2}.left{grid-column:1;grid-row:2}.right{grid-column:3;grid-row:2}.atk1{background:#8b2635}.atk2{background:#244c82}.atk3{background:#673b9d}.atk4{background:#257a74}@media(min-width:900px){.controls{position:fixed;bottom:10px;left:50%;transform:translateX(-50%);pointer-events:none}.controls button{pointer-events:auto;opacity:.88}}</style></head><body><canvas id="c" width="1000" height="600"></canvas>
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Web Hero: Boss Wars</title><style>body{margin:0;background:#080b15;color:white;font-family:system-ui;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;overflow:hidden}canvas{width:min(100vw,1000px);height:auto;max-height:72vh;touch-action:none;image-rendering:pixelated}.controls{width:min(100vw,1000px);display:flex;justify-content:space-between;gap:10px;padding:8px;box-sizing:border-box;touch-action:none;flex-wrap:wrap}.pad,.attacks,.swing-section{display:grid;gap:7px}.pad{grid-template-columns:repeat(3,58px);grid-template-rows:repeat(2,58px)}.attacks{grid-template-columns:repeat(2,70px);grid-template-rows:repeat(2,58px)}.swing-section{grid-template-columns:1fr;width:100%;justify-items:center}button{border:2px solid #ffffff55;border-radius:14px;background:#18243b;color:#fff;font-weight:800;font-size:13px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}button:active,.active{transform:scale(.94);background:#b92d45}.jump{grid-column:2}.left{grid-column:1;grid-row:2}.right{grid-column:3;grid-row:2}.atk1{background:#8b2635}.atk2{background:#244c82}.atk3{background:#673b9d}.atk4{background:#257a74}#swingBtn{background:#2a5a3a;min-width:150px;height:58px}@media(min-width:900px){.controls{position:fixed;bottom:10px;left:50%;transform:translateX(-50%);pointer-events:none;flex-wrap:nowrap}.controls button{pointer-events:auto;opacity:.88}.swing-section{width:auto}.controls{gap:20px}}</style></head><body><canvas id="c" width="1000" height="600"></canvas>
 <div class="controls">
  <div class="pad"><button class="jump" data-key="w">JUMP</button><button class="left" data-key="a">◀</button><button class="right" data-key="d">▶</button></div>
  <div class="attacks"><button class="atk1" data-key="j">1<br>PUNCH</button><button class="atk2" data-key="k">2<br>WEB</button><button class="atk3" data-key="l">3<br>WEB STORM</button><button class="atk4" data-key="i">4<br>STUN</button></div>
+ <div class="swing-section"><button id="swingBtn" data-key=" ">SWING</button></div>
 </div><script>
 const c=document.getElementById('c'),x=c.getContext('2d'),K={},prev={};
 onkeydown=e=>K[e.key.toLowerCase()]=1;
@@ -301,23 +302,7 @@ function draw(){
   }
 }
 
-// Add SWING control
-const controls=document.querySelector('.controls');
-if(controls){
-  const b=document.createElement('button');
-  b.id='swingBtn';
-  b.textContent='SWING (SPACE)';
-  b.style.minWidth='70px';
-  document.querySelector('.attacks')?.appendChild(b);
-  const down=e=>{e.preventDefault();swing=true;swingTime=45;b.classList.add('active')};
-  const up=e=>{swing=false;b.classList.remove('active')};
-  b.addEventListener('pointerdown',down);
-  b.addEventListener('pointerup',up);
-  b.addEventListener('pointercancel',up);
-}
-
 // Space bar for swing
-K[' ']=0;
 document.addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();swing=true;swingTime=45}});
 document.addEventListener('keyup',e=>{if(e.code==='Space')swing=false});
 
